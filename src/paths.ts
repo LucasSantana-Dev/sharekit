@@ -18,6 +18,7 @@ export function rootsFor(home: string): Record<string, string> {
     cursor: path.join(home, '.cursor'),
     opencode: path.join(home, '.config', 'opencode'),
     gjc: path.join(home, '.gjc'),
+    gemini: path.join(home, '.gemini'),
     shared: home,
   };
 }

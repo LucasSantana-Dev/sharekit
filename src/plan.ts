@@ -59,6 +59,12 @@ export function plan(profileDir: string, roots = ROOTS): PlanFile[] {
       const f: PlanFile = { tool, src, dest, rel, status: classify(src, dest) };
       if (f.status === 'changed' && tool === 'claude' && path.basename(dest) === 'settings.json') {
         applySettingsMerge(f);
+      } else if (
+        f.status === 'changed' &&
+        tool === 'gemini' &&
+        path.basename(dest) === 'hooks.json'
+      ) {
+        applyGeminiHooksMerge(f);
       }
       files.push(f);
     }
@@ -176,6 +182,46 @@ function applySettingsMerge(f: PlanFile): void {
   }
 }
 
+// Antigravity hooks.json top-level keys are named hook bundles (e.g. "claude-env").
+// User entries win on key collision; missing named bundles are added idempotently.
+export function mergeGeminiHooks(user: Json, profile: Json): { out: Json; added: AddedHook[] } {
+  const out: Json = { ...user };
+  const added: AddedHook[] = [];
+  for (const [name, spec] of Object.entries(profile)) {
+    if (BLOCKED_EVENTS.has(name) || !isObj(spec)) continue;
+    if (Object.hasOwn(out, name)) continue;
+    out[name] = spec;
+    for (const [event, entries] of Object.entries(spec)) {
+      if (BLOCKED_EVENTS.has(event) || !Array.isArray(entries)) continue;
+      for (const entry of entries) {
+        if (isObj(entry) && Array.isArray(entry.hooks)) {
+          added.push(...listAdded(event, entry, entry.hooks));
+        } else {
+          added.push({ event, matcher: name, command: hookLabel(entry) });
+        }
+      }
+    }
+  }
+  return { out, added };
+}
+
+function applyGeminiHooksMerge(f: PlanFile): void {
+  try {
+    const user: unknown = JSON.parse(fs.readFileSync(f.dest, 'utf8'));
+    const prof: unknown = JSON.parse(fs.readFileSync(f.src, 'utf8'));
+    if (!isObj(user) || !isObj(prof)) throw new UnmergeableError('invalid JSON');
+    const { out, added } = mergeGeminiHooks(user, prof);
+    const merged = JSON.stringify(out, null, 2) + '\n';
+    f.merge = 'hooks';
+    f.merged = merged;
+    f.added = added;
+    if (canon(JSON.parse(merged)) === canon(user)) f.status = 'same';
+  } catch (e) {
+    f.merge = 'invalid';
+    f.mergeReason = e instanceof UnmergeableError ? e.message : 'invalid JSON';
+  }
+}
+
 function classify(src: string, dest: string): Status {
   if (!fs.existsSync(dest)) return 'new';
   try {
@@ -196,6 +242,9 @@ function classify(src: string, dest: string): Status {
 export const isExecutable = (f: PlanFile, includeHooks = false, includeDotfiles = false) => {
   if (includeHooks && f.merge === 'invalid') return true;
   if (!includeHooks && f.tool === 'claude' && path.basename(f.dest) === 'settings.json') {
+    return true;
+  }
+  if (!includeHooks && f.tool === 'gemini' && path.basename(f.dest) === 'hooks.json') {
     return true;
   }
   if (
