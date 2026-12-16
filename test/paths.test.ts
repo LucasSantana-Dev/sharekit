@@ -11,6 +11,7 @@ test('rootsFor maps each tool to its home-relative root', () => {
   assert.equal(roots.cursor, path.join('/home/test-user', '.cursor'));
   assert.equal(roots.opencode, path.join('/home/test-user', '.config', 'opencode'));
   assert.equal(roots.gjc, path.join('/home/test-user', '.gjc'));
+  assert.equal(roots.gemini, path.join('/home/test-user', '.gemini'));
   assert.equal(roots.shared, '/home/test-user');
 });
 

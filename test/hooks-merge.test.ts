@@ -197,3 +197,63 @@ test('printPlan itemizes each added inner hook', () => {
     log.mock.restore();
   }
 });
+
+test('gemini hooks.json is skipped without --include-hooks and merged idempotently with it', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'sk-gemini-hooks-'));
+  const profile = path.join(tmp, 'profile');
+  const home = path.join(tmp, 'home');
+  fs.mkdirSync(path.join(profile, 'gemini', 'config'), { recursive: true });
+  fs.writeFileSync(path.join(profile, 'gemini', 'GEMINI.md'), '# Rules\n');
+  fs.writeFileSync(
+    path.join(profile, 'gemini', 'config', 'hooks.json'),
+    JSON.stringify({
+      'claude-env': {
+        PreToolUse: [
+          {
+            matcher: 'run_command',
+            hooks: [
+              {
+                type: 'command',
+                command: 'python3 ~/.gemini/scripts/agy-hook-adapter.py pre-tool-use',
+              },
+            ],
+          },
+        ],
+      },
+      __proto__: { PreToolUse: [] },
+    })
+  );
+
+  fs.mkdirSync(path.join(home, '.gemini', 'config'), { recursive: true });
+  const hooksPath = path.join(home, '.gemini', 'config', 'hooks.json');
+  const existing =
+    JSON.stringify({ 'my-hook': { Stop: [{ type: 'command', command: 'echo ok' }] } }, null, 2) +
+    '\n';
+  fs.writeFileSync(hooksPath, existing);
+
+  const roots = {
+    claude: path.join(home, '.claude'),
+    gemini: path.join(home, '.gemini'),
+    shared: home,
+  };
+  const dirs = { home, state: path.join(home, 'state') };
+
+  // Without --include-hooks: GEMINI.md installs, hooks.json stays untouched
+  applyProfile(plan(profile, roots), 'u', false, dirs);
+  assert.equal(fs.readFileSync(path.join(home, '.gemini', 'GEMINI.md'), 'utf8'), '# Rules\n');
+  assert.equal(fs.readFileSync(hooksPath, 'utf8'), existing);
+
+  // With --include-hooks: merges named bundle, preserves user hook, skips __proto__
+  const { backupDir } = applyProfile(plan(profile, roots), 'u', true, dirs);
+  const merged = read(hooksPath);
+  assert.deepEqual(Object.keys(merged).sort(), ['claude-env', 'my-hook']);
+  assert.deepEqual(merged['my-hook'], { Stop: [{ type: 'command', command: 'echo ok' }] });
+
+  // Second run is idempotent (classified same)
+  assert.ok(!plan(profile, roots).some((f) => f.dest === hooksPath));
+
+  // Rollback restores exact original bytes
+  restoreBackupInternal('u', backupDir, dirs);
+  assert.equal(fs.readFileSync(hooksPath, 'utf8'), existing);
+  fs.rmSync(tmp, { recursive: true });
+});
