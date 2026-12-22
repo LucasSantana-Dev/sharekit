@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `sharekit list --json` prints the installed profiles as one JSON line (`schemaVersion`, `count`, `profiles`) for scripts. An unreadable or malformed `installed.json`, or any invalid record in it, exits with code 1, a diagnostic on stderr and empty stdout. Plain `sharekit list` keeps its text output.
+
 ## [0.6.4] - 2026-09-29
 
 ### Changed

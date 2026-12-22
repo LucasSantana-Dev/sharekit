@@ -68,17 +68,20 @@ function loadInstalled(dirs: Dirs, strict: boolean): Record<string, InstallRecor
   }
 }
 
-function profileMetadata(record: InstallRecord): InstallRecord {
+// SHA-1 or SHA-256 object name, as printed by `git rev-parse`.
+const FULL_SHA = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
+
+function profileMetadata([key, record]: [string, InstallRecord]): InstallRecord {
   const { user, ref, commit, appliedAt } = record ?? {};
   // Unquoted TOML versions (version = 1.0) are recorded as numbers.
   const raw: unknown = record?.version;
   const version = typeof raw === 'number' ? String(raw) : (raw as string | undefined);
   if (
-    typeof user !== 'string' ||
     !user ||
+    user !== key ||
     typeof ref !== 'string' ||
     !ref ||
-    (commit !== null && typeof commit !== 'string') ||
+    (commit !== null && (typeof commit !== 'string' || !FULL_SHA.test(commit))) ||
     (version !== undefined && typeof version !== 'string') ||
     typeof appliedAt !== 'string' ||
     Number.isNaN(Date.parse(appliedAt))
@@ -89,12 +92,13 @@ function profileMetadata(record: InstallRecord): InstallRecord {
 }
 
 export function list(dirs: Dirs = DEFAULT_DIRS, json = false): void {
-  const records = Object.values(loadInstalled(dirs, json));
+  const installed = loadInstalled(dirs, json);
   if (json) {
-    const profiles = records.map(profileMetadata);
+    const profiles = Object.entries(installed).map(profileMetadata);
     console.log(JSON.stringify({ schemaVersion: 1, count: profiles.length, profiles }));
     return;
   }
+  const records = Object.values(installed);
   if (records.length === 0) {
     console.log(kleur.dim('\n  Nothing installed yet.\n'));
     return;

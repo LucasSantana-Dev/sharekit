@@ -75,6 +75,38 @@ test('list --json fails on corrupt state without echoing the input', (t) => {
   }
 });
 
+test('list --json rejects a commit that is not a full SHA', (t) => {
+  for (const commit of [
+    '',
+    'abc123',
+    'invalid',
+    'z'.repeat(40),
+    'a'.repeat(41),
+    alice.commit + '\n',
+  ]) {
+    const result = runList(t, JSON.stringify({ alice: { ...alice, commit } }));
+    assert.equal(result.status, 1, JSON.stringify(commit));
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /installed\.json/);
+  }
+});
+
+test('list --json rejects a record stored under another user', (t) => {
+  for (const user of ['bob', 'Alice']) {
+    const result = runList(t, JSON.stringify({ alice: { ...alice, user } }));
+    assert.equal(result.status, 1, user);
+    assert.equal(result.stdout, '');
+    assert.match(result.stderr, /installed\.json/);
+  }
+});
+
+test('list --json accepts SHA-1 and SHA-256 commits and keeps user case', (t) => {
+  const upper = { ...alice, user: 'Alice', commit: 'a'.repeat(64) };
+  const result = runList(t, JSON.stringify({ alice, Alice: upper }));
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).profiles, [alice, upper]);
+});
+
 test('list keeps the original plain text layout', (t) => {
   assert.equal(runList(t, undefined, false).stdout, '\n\n  Nothing installed yet.\n\n');
   assert.equal(

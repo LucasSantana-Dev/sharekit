@@ -132,8 +132,9 @@ With no `installed.json`, or one containing `{}`, it returns
 Each profile includes `user`, `ref`, `commit`, and the original `appliedAt`
 timestamp. `commit` is the full SHA, or `null` if it could not be read at install
 time. `version` is a string, and is omitted when the profile declares none.
-If `installed.json` is unreadable or malformed, including a zero-byte file, the
-command exits with code 1, writes a diagnostic to stderr, and leaves stdout empty.
+If `installed.json` is unreadable or malformed, including a zero-byte file or a
+single invalid record, the command exits with code 1, writes a diagnostic to
+stderr, and leaves stdout empty.
 Plain `sharekit list` keeps its text output.
 
 ---
