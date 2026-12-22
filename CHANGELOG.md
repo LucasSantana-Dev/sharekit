@@ -11,6 +11,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - `sharekit list --json` prints the installed profiles as one JSON line (`schemaVersion`, `count`, `profiles`) for scripts. An unreadable or malformed `installed.json`, or any invalid record in it, exits with code 1, a diagnostic on stderr and empty stdout. Plain `sharekit list` keeps its text output.
 
+### Fixed
+
+- `rollback` now updates the install record together with the files. Rolling back an install removes the profile from `list`; rolling back an update puts back the previous ref, version and commit. The record is kept, with a warning, when `rollback --to` an older stamp leaves files from later updates on disk.
+- `rollback` and `uninstall` no longer pick up the backups of another profile whose name starts with the same text (`bob` and `bob-smith`).
+
 ## [0.6.4] - 2026-09-29
 
 ### Changed

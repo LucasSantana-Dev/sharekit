@@ -6,10 +6,11 @@ import { stdin as input, stdout as output } from 'node:process';
 import kleur from 'kleur';
 import { parseUserRef, fetchProfile, readManifest } from './fetch.js';
 import { plan, printPlan, isExecutable, applyProfile, getSkippedSymlinks } from './plan.js';
-import { restoreBackup, listBackups, restoreBackupToStamp, parseApplied } from './backup.js';
+import { restoreBackup, backupDirs, parseApplied } from './backup.js';
 import {
   recordInstall,
   readInstalled,
+  writeInstalled,
   list,
   isImmutableRef,
   acquireLock,
@@ -478,13 +479,7 @@ export async function rollback(user: string, opts?: InstallOpts): Promise<void> 
     const dryRun = opts?.dryRun ?? false;
 
     const root = path.join(STATE, 'backups');
-    const last = fs.existsSync(root)
-      ? fs
-          .readdirSync(root)
-          .filter((e) => e.startsWith(user + '-'))
-          .sort()
-          .pop()
-      : undefined;
+    const last = backupDirs(user, STATE).pop();
     if (!last) return void console.log(kleur.yellow(`No backup for ${user}.`));
 
     const dir = path.join(root, last);
@@ -564,13 +559,7 @@ export async function uninstall(
 
     // Find the latest backup for this user
     const root = path.join(dirs.state, 'backups');
-    const last = fs.existsSync(root)
-      ? fs
-          .readdirSync(root)
-          .filter((e) => e.startsWith(user + '-'))
-          .sort()
-          .pop()
-      : undefined;
+    const last = backupDirs(user, dirs.state).pop();
 
     if (!last) {
       throw new Error(`No backup found for ${user}. Cannot uninstall without restore information.`);
@@ -644,10 +633,7 @@ export async function uninstall(
 
     // Remove user from installed.json atomically (#122)
     delete installed[user];
-    const stateFile = path.join(dirs.state, 'installed.json');
-    const tmp = stateFile + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(installed, null, 2));
-    fs.renameSync(tmp, stateFile);
+    writeInstalled(installed, dirs);
 
     const summary = `${toRemove.length} file(s) removed${
       toRestore.length > 0 ? `, ${toRestore.length} restored` : ''
