@@ -38,7 +38,7 @@ const USAGE = `${kleur.bold('sharekit')} v${VERSION} — share your AI coding se
                                 --dry-run            show changes without writing files
   ${kleur.cyan('preview')}    <user>[@<ref>]         show changes, apply nothing
   ${kleur.cyan('inspect')}    <user>[@<ref>]         view profile contents before installing
-  ${kleur.cyan('list')}                              show installed profiles & versions
+  ${kleur.cyan('list')}       [--json]               show installed profiles & versions
   ${kleur.cyan('update')}     <user> [opts]          refresh a profile to latest with diff
                                 --yes                auto-approve prompts
                                 --dry-run            show changes without writing files
@@ -96,8 +96,9 @@ export async function main(argv = process.argv.slice(2)) {
   }
 
   if (cmd === 'list') {
-    console.log();
-    list();
+    const json = rest.includes('--json');
+    if (!json) console.log();
+    list(undefined, json);
     return;
   }
 
