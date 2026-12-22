@@ -401,8 +401,8 @@ export function backup(
     )
   );
 
-  // Write metadata with source version/commit if available
-  const metadata: { sourceVersion?: string; sourceCommit?: string | null } = {};
+  // previousRecord lets rollback put installed.json back exactly as it was (null = not installed)
+  const metadata: Parameters<typeof writeMetadata>[1] = { previousRecord: installed[user] ?? null };
   if (sourceVersion !== undefined) metadata.sourceVersion = sourceVersion;
   if (sourceCommit !== undefined) metadata.sourceCommit = sourceCommit;
   writeMetadata(dir, metadata);

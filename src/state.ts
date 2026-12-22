@@ -35,9 +35,16 @@ export function recordInstall(
     );
   }
   const record: InstallRecord = { user, ref, commit, version, appliedAt: new Date().toISOString() };
-  const stateFile = path.join(dirs.state, 'installed.json');
   const installed = readInstalled(dirs);
   installed[user] = record;
+  writeInstalled(installed, dirs);
+}
+
+export function writeInstalled(
+  installed: Record<string, InstallRecord>,
+  dirs: Dirs = DEFAULT_DIRS
+): void {
+  const stateFile = path.join(dirs.state, 'installed.json');
   fs.mkdirSync(dirs.state, { recursive: true });
   const tmp = stateFile + '.tmp';
   fs.writeFileSync(tmp, JSON.stringify(installed, null, 2));
