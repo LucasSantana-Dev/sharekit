@@ -43,7 +43,7 @@ npx @lucassantana/sharekit rollback <github-user>
 | `preview <user>` | See what would change without applying anything |
 | `rollback <user>` | Restore the last backup for a profile |
 | `uninstall <user>` | Remove an installed profile's files cleanly |
-| `list` | View all installed profiles with versions and dates |
+| `list [--json]` | View all installed profiles with versions and dates |
 | `update <user>` | Sync an installed profile to its latest version |
 | `search [keyword]` | Discover published profiles on GitHub |
 | `init [skills...]` | Create a profile from your current `~/.claude` |
@@ -124,6 +124,17 @@ Manage installed profiles:
 npx @lucassantana/sharekit list        # see installed profiles + versions
 npx @lucassantana/sharekit update user  # sync to latest (HEAD-tracked only)
 ```
+
+For scripts, `sharekit list --json` writes one JSON line to stdout without colors.
+`schemaVersion` identifies the output format, currently `1`.
+With no `installed.json`, or one containing `{}`, it returns
+`{"schemaVersion":1,"count":0,"profiles":[]}`.
+Each profile includes `user`, `ref`, `commit`, and the original `appliedAt`
+timestamp. `commit` is the full SHA, or `null` if it could not be read at install
+time. `version` is a string, and is omitted when the profile declares none.
+If `installed.json` is unreadable or malformed, including a zero-byte file, the
+command exits with code 1, writes a diagnostic to stderr, and leaves stdout empty.
+Plain `sharekit list` keeps its text output.
 
 ---
 

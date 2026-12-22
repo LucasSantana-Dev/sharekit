@@ -45,16 +45,22 @@ export function recordInstall(
 }
 
 export function readInstalled(dirs: Dirs = DEFAULT_DIRS): Record<string, InstallRecord> {
+  return loadInstalled(dirs, false);
+}
+
+function loadInstalled(dirs: Dirs, strict: boolean): Record<string, InstallRecord> {
   const stateFile = path.join(dirs.state, 'installed.json');
-  if (!fs.existsSync(stateFile)) return {};
   try {
     const parsed = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
     if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+      if (strict) throw new Error('Invalid profile map');
       console.warn(kleur.yellow('  Warning: installed.json is corrupt — resetting to empty'));
       return {};
     }
     return parsed as Record<string, InstallRecord>;
   } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if (strict) throw new Error('Cannot read installed.json');
     console.error(
       `${kleur.yellow('⚠  install state is corrupt')} — ${stateFile}\n  ${kleur.dim(`Reset: rm ${stateFile}`)}  to rebuild from scratch.`
     );
@@ -62,9 +68,33 @@ export function readInstalled(dirs: Dirs = DEFAULT_DIRS): Record<string, Install
   }
 }
 
-export function list(dirs: Dirs = DEFAULT_DIRS): void {
-  const installed = readInstalled(dirs);
-  const records = Object.values(installed);
+function profileMetadata(record: InstallRecord): InstallRecord {
+  const { user, ref, commit, appliedAt } = record ?? {};
+  // Unquoted TOML versions (version = 1.0) are recorded as numbers.
+  const raw: unknown = record?.version;
+  const version = typeof raw === 'number' ? String(raw) : (raw as string | undefined);
+  if (
+    typeof user !== 'string' ||
+    !user ||
+    typeof ref !== 'string' ||
+    !ref ||
+    (commit !== null && typeof commit !== 'string') ||
+    (version !== undefined && typeof version !== 'string') ||
+    typeof appliedAt !== 'string' ||
+    Number.isNaN(Date.parse(appliedAt))
+  ) {
+    throw new Error('Invalid profile in installed.json');
+  }
+  return { user, ref, commit, version, appliedAt };
+}
+
+export function list(dirs: Dirs = DEFAULT_DIRS, json = false): void {
+  const records = Object.values(loadInstalled(dirs, json));
+  if (json) {
+    const profiles = records.map(profileMetadata);
+    console.log(JSON.stringify({ schemaVersion: 1, count: profiles.length, profiles }));
+    return;
+  }
   if (records.length === 0) {
     console.log(kleur.dim('\n  Nothing installed yet.\n'));
     return;
