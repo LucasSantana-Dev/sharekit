@@ -6,7 +6,7 @@ import { stdin as input, stdout as output } from 'node:process';
 import kleur from 'kleur';
 import { parseUserRef, fetchProfile, readManifest } from './fetch.js';
 import { plan, printPlan, isExecutable, applyProfile, getSkippedSymlinks } from './plan.js';
-import { restoreBackup, backupDirs, parseApplied } from './backup.js';
+import { restoreBackup, backupDirs, parseApplied, planUninstall } from './backup.js';
 import {
   recordInstall,
   readInstalled,
@@ -557,48 +557,49 @@ export async function uninstall(
       throw new Error(`${user} is not installed.`);
     }
 
-    // Find the latest backup for this user
-    const root = path.join(dirs.state, 'backups');
-    const last = backupDirs(user, dirs.state).pop();
-
-    if (!last) {
+    if (!backupDirs(user, dirs.state).length) {
       throw new Error(`No backup found for ${user}. Cannot uninstall without restore information.`);
     }
 
-    const backupDir = path.join(root, last);
-
-    // Read and parse applied.json with safe error handling
-    let applied: { dest: string; status: string }[];
-    const appliedPath = path.join(backupDir, 'applied.json');
-    try {
-      const rawData = fs.readFileSync(appliedPath, 'utf8');
-      applied = parseApplied(rawData);
-    } catch (error) {
-      const msg = error instanceof Error ? error.message : String(error);
-      throw new Error(`Backup data is corrupt or unreadable: ${msg}`);
-    }
+    const { remove, restore, keep, outOfBounds, complete } = planUninstall(user, record, dirs);
 
     // Print what will be removed/restored
-    const toRemove = applied.filter((a) => a.status === 'new');
-    const toRestore = applied.filter((a) => a.status === 'changed');
-
     console.log();
     console.log(
       kleur.bold(`  Uninstall ${user}${record.version ? ` (v${record.version})` : ''}\n`)
     );
 
-    if (toRemove.length > 0) {
-      console.log(kleur.red(`  - remove (${toRemove.length})`));
-      for (const a of toRemove) {
-        console.log(kleur.red(`    ${tildify(a.dest)}`));
+    if (remove.length > 0) {
+      console.log(kleur.red(`  - remove (${remove.length})`));
+      for (const dest of remove) console.log(kleur.red(`    ${tildify(dest)}`));
+    }
+
+    if (restore.length > 0) {
+      console.log(kleur.yellow(`\n  ~ restore (${restore.length})`));
+      for (const r of restore) {
+        const note = r.edited ? '  (your edited version, replaced by an update)' : '';
+        console.log(kleur.yellow(`    ${tildify(r.dest)}${note}`));
       }
     }
 
-    if (toRestore.length > 0) {
-      console.log(kleur.yellow(`\n  ~ restore (${toRestore.length})`));
-      for (const a of toRestore) {
-        console.log(kleur.yellow(`    ${tildify(a.dest)}`));
+    if (keep.length > 0) {
+      console.log(kleur.cyan(`\n  = keep (${keep.length}): changed since the install`));
+      for (const k of keep) {
+        const hooks = ['settings.json', 'hooks.json'].includes(path.basename(k.dest));
+        console.log(
+          kleur.cyan(`    ${tildify(k.dest)}${hooks ? '  (may still run hooks from it)' : ''}`)
+        );
+        if (k.original) console.log(kleur.dim(`      before the install: ${tildify(k.original)}`));
       }
+    }
+
+    for (const dest of outOfBounds) console.warn(`Skipping out-of-bounds entry: ${dest}`);
+    if (!complete) {
+      console.warn(
+        kleur.yellow(
+          `\n  Warning: the first backups of ${user} are gone, so some of its files may stay on disk`
+        )
+      );
     }
 
     console.log();
@@ -606,38 +607,20 @@ export async function uninstall(
       return void console.log(kleur.dim('\n  Aborted.\n'));
     }
 
-    // Resolve home directory once for bounds checking
-    const resolvedHome = path.resolve(dirs.home);
-
-    // Execute the uninstall: reverse all changes
-    for (const a of applied) {
-      // Bounds-check: ensure dest is within dirs.home
-      const resolvedDest = path.resolve(a.dest);
-      if (!resolvedDest.startsWith(resolvedHome + path.sep)) {
-        console.warn(`Skipping out-of-bounds entry: ${a.dest}`);
-        continue;
-      }
-
-      if (a.status === 'new') {
-        // File was added by the profile — remove it
-        fs.rmSync(resolvedDest, { force: true });
-      } else if (a.status === 'changed') {
-        // File was changed — restore from backup
-        const src = path.join(backupDir, path.relative(resolvedHome, resolvedDest));
-        if (fs.existsSync(src)) {
-          fs.mkdirSync(path.dirname(resolvedDest), { recursive: true });
-          cp(src, resolvedDest);
-        }
-      }
+    for (const dest of remove) fs.rmSync(dest, { force: true });
+    for (const r of restore) {
+      fs.mkdirSync(path.dirname(r.dest), { recursive: true });
+      cp(r.from, r.dest);
     }
 
     // Remove user from installed.json atomically (#122)
     delete installed[user];
     writeInstalled(installed, dirs);
 
-    const summary = `${toRemove.length} file(s) removed${
-      toRestore.length > 0 ? `, ${toRestore.length} restored` : ''
-    }`;
+    const summary =
+      `${remove.length} file(s) removed` +
+      (restore.length > 0 ? `, ${restore.length} restored` : '') +
+      (keep.length > 0 ? `, ${keep.length} kept` : '');
     console.log(kleur.green(`\n  ✓ Uninstalled ${user}. ${summary}`));
     console.log();
   } finally {

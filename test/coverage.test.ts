@@ -86,12 +86,14 @@ test('apply restores pre-install state when a later write fails', (t) => {
   );
 });
 
-// #87 — uninstall restores the BACKUP (pre-install) state, even after a post-install edit
-test('uninstall restores pre-install state from backup, deletes new files', async () => {
+// #87: uninstall restores the pre-install state, but never overwrites a post-install edit
+test('uninstall keeps a file edited after the install, restores and deletes the others', async () => {
   const { home, profile, state, roots, dirs } = setup('uninstall');
   // Pre-install: CLAUDE.md exists with original content (a "changed" file on apply).
   fs.mkdirSync(path.join(home, '.claude'), { recursive: true });
   fs.writeFileSync(path.join(home, '.claude', 'CLAUDE.md'), 'ORIGINAL\n');
+  fs.writeFileSync(path.join(home, '.claude', 'RULES.md'), 'ORIGINAL RULES\n');
+  fs.writeFileSync(path.join(profile, 'claude', 'RULES.md'), 'profile rules\n');
   // Profile also adds a brand-new file.
   fs.writeFileSync(path.join(profile, 'claude', 'NEW.md'), 'new file\n');
 
@@ -106,8 +108,13 @@ test('uninstall restores pre-install state from backup, deletes new files', asyn
 
   assert.equal(
     fs.readFileSync(path.join(home, '.claude', 'CLAUDE.md'), 'utf8'),
-    'ORIGINAL\n',
-    'restored to pre-install backup content (not the edited or profile content)'
+    'MANUALLY EDITED\n',
+    'the edit made after the install is kept'
+  );
+  assert.equal(
+    fs.readFileSync(path.join(home, '.claude', 'RULES.md'), 'utf8'),
+    'ORIGINAL RULES\n',
+    'the untouched file goes back to its pre-install content'
   );
   assert.ok(!fs.existsSync(path.join(home, '.claude', 'NEW.md')), 'new file removed');
   assert.equal(readInstalled(dirs)['acme'], undefined, 'install record deleted');
