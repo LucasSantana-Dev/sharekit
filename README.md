@@ -227,6 +227,7 @@ Tools with no home-relative config path are not supported.
 - **Hooks are not installed by default.** Settings with hooks are flagged in `preview` and skipped. Pass `--include-hooks` to merge them into your `settings.json` after reviewing, behind a second confirmation.
 - **Preview before applying.** `sharekit preview` shows exact diffs (new/changed/unchanged counts, file paths). Inspect before any write.
 - **Everything is backed up.** Changed files are saved to `~/.sharekit/backups/<user>-<timestamp>/` before apply. `rollback` restores them instantly.
+- **Your edits survive `uninstall`.** It undoes the install and its updates. A file you changed after installing is left as is and listed under `keep`.
 
 For the full trust model, path assumptions, and responsible disclosure policy, see [SECURITY.md](SECURITY.md).
 

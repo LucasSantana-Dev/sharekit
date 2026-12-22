@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import kleur from 'kleur';
 import { ROOTS, tildify, cp, walkWithSymlinks, Dirs, DEFAULT_DIRS } from './paths.js';
 import { readManifest } from './fetch.js';
-import { restoreBackupInternal, pruneBackups, writeMetadata } from './backup.js';
+import { restoreBackupInternal, pruneBackups, writeMetadata, sha256 } from './backup.js';
 import { readInstalled } from './state.js';
 
 export type Status = 'new' | 'changed' | 'same';
@@ -395,7 +395,11 @@ export function backup(
   fs.writeFileSync(
     path.join(dir, 'applied.json'),
     JSON.stringify(
-      applied.map((f) => ({ dest: f.dest, status: f.status })),
+      applied.map((f) => ({
+        dest: f.dest,
+        status: f.status,
+        sha256: sha256(f.merge === 'hooks' && f.merged ? f.merged : fs.readFileSync(f.src)),
+      })),
       null,
       2
     )

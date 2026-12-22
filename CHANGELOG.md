@@ -14,6 +14,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `rollback` now updates the install record together with the files. Rolling back an install removes the profile from `list`; rolling back an update puts back the previous ref, version and commit. The record is kept, with a warning, when `rollback --to` an older stamp leaves files from later updates on disk.
+- `uninstall` now undoes the whole install, updates included. It used to revert only the latest backup, so after an `update` the files of the original install stayed on disk while the profile left the list. Backups of the current install are no longer pruned, because uninstall needs them.
+- `uninstall` no longer deletes or overwrites a file you changed after installing. It is left as is and listed under `keep`, with the path of the pre-install copy when there is one.
 - `rollback` and `uninstall` no longer pick up the backups of another profile whose name starts with the same text (`bob` and `bob-smith`).
 
 ## [0.6.4] - 2026-09-29
