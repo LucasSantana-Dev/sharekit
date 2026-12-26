@@ -173,6 +173,17 @@ export function restoreBackupInternal(
   // Resolve home directory once for bounds checking
   const resolvedHome = path.resolve(dirs.home);
 
+  // A changed file must have a backup copy. Reject incomplete backups before
+  // removing new files or restoring any others, rather than recording a false rollback.
+  for (const a of applied) {
+    const resolvedDest = path.resolve(a.dest);
+    if (a.status !== 'changed' || !resolvedDest.startsWith(resolvedHome + path.sep)) continue;
+    const src = path.join(backupDir, path.relative(resolvedHome, resolvedDest));
+    if (!fs.existsSync(src)) {
+      throw new Error(`Missing backup file for ${a.dest}`);
+    }
+  }
+
   for (const a of applied) {
     // Bounds-check: ensure dest is within dirs.home
     const resolvedDest = path.resolve(a.dest);
@@ -187,7 +198,7 @@ export function restoreBackupInternal(
       filesRemoved++;
     } else {
       const src = path.join(backupDir, path.relative(resolvedHome, resolvedDest));
-      if (fs.existsSync(src)) {
+      if (a.status === 'changed' || fs.existsSync(src)) {
         fs.mkdirSync(path.dirname(resolvedDest), { recursive: true }); // dest dir may have been removed since install
         cp(src, resolvedDest);
         filesRestored++;
