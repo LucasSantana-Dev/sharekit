@@ -135,7 +135,7 @@ export function updateApply(
   // Compute roots relative to injected home for testability
   const roots = rootsFor(dirs.home);
   const files = plan(dir, roots);
-  printPlan(files, manifest, includeDotfiles);
+  printPlan(files, manifest, includeDotfiles, includeHooks);
 
   const todo = files.filter(
     (f) =>
@@ -213,7 +213,7 @@ export async function update(
     // Compute roots relative to injected home for testability
     const roots = rootsFor(dirs.home);
     const files = plan(fetchDir, roots);
-    printPlan(files, manifest, includeDotfiles);
+    printPlan(files, manifest, includeDotfiles, includeHooks);
 
     const todo = files.filter(
       (f) =>
@@ -239,16 +239,14 @@ export async function update(
     // If hooks present and not explicitly included, warn
     const hasHooks = files.some((f) => isExecutable(f, false, true));
     if (hasHooks && !includeHooks) {
-      console.log(
-        kleur.yellow(`\n  ⚠  This profile's settings.json contains hooks that run shell commands.`)
-      );
+      console.log(kleur.yellow(`\n  ⚠  This profile's hook configuration may run shell commands.`));
     }
 
     // If hooks present and user wants to include them, ask for explicit confirm
     if (hasHooks && includeHooks) {
       if (
         !(await confirm(
-          `This profile's settings.json contains hooks that run shell commands. Update with it?`,
+          `This profile's hook configuration may run shell commands. Update with it?`,
           yes
         ))
       ) {
@@ -257,7 +255,7 @@ export async function update(
     }
 
     // If dangerous dotfiles present and not explicitly included, warn
-    const hasDotfiles = files.some((f) => isExecutable(f, true, false));
+    const hasDotfiles = files.some((f) => f.tool === 'shared' && isExecutable(f, true, false));
     if (hasDotfiles && !includeDotfiles) {
       console.log(
         kleur.yellow(
@@ -322,7 +320,7 @@ export async function install(user: string, opts?: InstallOpts): Promise<void> {
     const manifest = readManifest(dir);
     const files = plan(dir);
     console.log();
-    printPlan(files, manifest, includeDotfiles);
+    printPlan(files, manifest, includeDotfiles, includeHooks);
 
     // Issue #151: Warn if profile has no tool directories (nothing to install)
     if (files.length === 0) {
@@ -338,16 +336,14 @@ export async function install(user: string, opts?: InstallOpts): Promise<void> {
     // If hooks present and not explicitly included, warn
     const hasHooks = files.some((f) => isExecutable(f, false, true));
     if (hasHooks && !includeHooks) {
-      console.log(
-        kleur.yellow(`\n  ⚠  This profile's settings.json contains hooks that run shell commands.`)
-      );
+      console.log(kleur.yellow(`\n  ⚠  This profile's hook configuration may run shell commands.`));
     }
 
     // If hooks present and user wants to include them, ask for explicit confirm
     if (hasHooks && includeHooks) {
       if (
         !(await confirm(
-          `This profile's settings.json contains hooks that run shell commands. Install it?`,
+          `This profile's hook configuration may run shell commands. Install it?`,
           yes
         ))
       ) {
@@ -356,7 +352,7 @@ export async function install(user: string, opts?: InstallOpts): Promise<void> {
     }
 
     // If dangerous dotfiles present and not explicitly included, warn
-    const hasDotfiles = files.some((f) => isExecutable(f, true, false));
+    const hasDotfiles = files.some((f) => f.tool === 'shared' && isExecutable(f, true, false));
     if (hasDotfiles && !includeDotfiles) {
       console.log(
         kleur.yellow(
