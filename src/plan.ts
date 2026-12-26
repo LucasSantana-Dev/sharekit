@@ -260,7 +260,8 @@ export const isExecutable = (f: PlanFile, includeHooks = false, includeDotfiles 
 export function printPlan(
   files: PlanFile[],
   manifest: ReturnType<typeof readManifest>,
-  includeDotfiles = false
+  includeDotfiles = false,
+  includeHooks = false
 ): void {
   console.log(
     kleur.bold(`Profile: ${manifest.name}${manifest.version ? ' v' + manifest.version : ''}`)
@@ -273,7 +274,9 @@ export function printPlan(
     for (const f of g) {
       const note =
         f.merge === 'hooks'
-          ? '  (merged (hooks))'
+          ? includeHooks
+            ? '  (merged (hooks))'
+            : '  (hooks merge available; skipped without --include-hooks)'
           : f.merge === 'invalid'
             ? `  (${f.mergeReason ?? 'invalid JSON'}, will not be merged)`
             : '';
@@ -288,11 +291,13 @@ export function printPlan(
   show('changed', '~ changed', kleur.yellow);
   const same = files.filter((f) => f.status === 'same').length;
   if (same) console.log(kleur.dim(`\n  = ${same} unchanged`));
-  if (files.some((f) => isExecutable(f, false, includeDotfiles)))
+  if (!includeHooks && files.some((f) => isExecutable(f, false, true)))
     console.log(
-      kleur.yellow(`\n  ⚠  settings.json present — contains hooks; skipped. Merge manually.`)
+      kleur.yellow(
+        `\n  ⚠  Hook configuration files (settings.json / hooks.json) can run shell commands; skipped. Use --include-hooks after reviewing the plan.`
+      )
     );
-  if (files.some((f) => isExecutable(f, true, false) && f.tool === 'shared'))
+  if (!includeDotfiles && files.some((f) => isExecutable(f, true, false) && f.tool === 'shared'))
     console.log(
       kleur.yellow(
         `\n  ⚠  shared/ contains executable dotfiles (.zshrc, .bashrc, etc.); skipped for security. Use --include-dotfiles to merge.`
