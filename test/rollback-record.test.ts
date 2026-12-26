@@ -1,5 +1,6 @@
 import { test, type TestContext } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -116,3 +117,31 @@ test('a profile never uses the backups of another one with the same prefix', asy
   assert.ok(!fs.existsSync(file('bob.md')) && fs.existsSync(file('smith.md')));
   assert.deepEqual(Object.keys(readInstalled(dirs)), ['bob-smith']);
 });
+
+for (const explicitStamp of [false, true]) {
+  test(`rollback ${explicitStamp ? '--to a stamp' : 'latest'} rejects a missing changed-file backup before touching files or state`, async (t) => {
+    const { dirs, apply, stampOf, file } = setup(t);
+    await apply('alice', 'v1', '1.0.0', { 'z.md': 'original' });
+    const backup = await apply('alice', 'v2', '2.0.0', {
+      'a.md': 'new file',
+      'z.md': 'updated',
+    });
+    const before = fs.readFileSync(path.join(dirs.state, 'installed.json'), 'utf8');
+    const backupFile = path.join(backup, '.claude', 'z.md');
+    assert.equal(fs.readFileSync(backupFile, 'utf8'), 'original');
+    fs.unlinkSync(backupFile);
+
+    const args = ['--import', 'tsx', 'src/index.ts', 'rollback', 'alice', '--yes'];
+    if (explicitStamp) args.push('--to', stampOf('alice', backup));
+    const result = spawnSync(process.execPath, args, {
+      cwd: path.join(import.meta.dirname, '..'),
+      encoding: 'utf8',
+      env: { HOME: dirs.home, USERPROFILE: dirs.home, FORCE_COLOR: '0' },
+    });
+    assert.equal(result.status, 1, result.stdout + result.stderr);
+    assert.match(result.stderr, /Missing backup file.*z\.md/i);
+    assert.equal(fs.readFileSync(file('a.md'), 'utf8'), 'new file');
+    assert.equal(fs.readFileSync(file('z.md'), 'utf8'), 'updated');
+    assert.equal(fs.readFileSync(path.join(dirs.state, 'installed.json'), 'utf8'), before);
+  });
+}
