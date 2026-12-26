@@ -57,6 +57,7 @@ test('CLI plan reflects hook and dotfile opt-ins independently', (t) => {
     execFileSync(process.execPath, ['--import', 'tsx', 'src/index.ts', ...args], {
       env,
       cwd: repo,
+      input: '',
       encoding: 'utf8',
     });
   const skippedHooks = /hook configuration files.*skipped/i;
@@ -68,13 +69,23 @@ test('CLI plan reflects hook and dotfile opt-ins independently', (t) => {
   assert.match(preview, /hooks merge available; skipped without --include-hooks/);
   assert.equal(fs.readFileSync(settings, 'utf8'), original);
 
-  const onlyHooks = cli('install', 'fixture', '--include-hooks', '--dry-run', '--yes');
+  const checkDryRun = (output: string, summary: RegExp) => {
+    assert.doesNotMatch(output, /\(y\/N\)|Applied/);
+    assert.match(output, summary);
+    assert.equal(fs.existsSync(path.join(home, '.sharekit', '.lock')), false);
+  };
+
+  const onlyHooks = cli('install', 'fixture', '--include-hooks', '--dry-run');
+  checkDryRun(onlyHooks, /Would install 2 file/);
   assert.doesNotMatch(onlyHooks, skippedHooks);
   assert.doesNotMatch(onlyHooks, /settings\.json.*skipped\. Merge manually/);
   assert.match(onlyHooks, skippedDotfiles);
   assert.match(onlyHooks, /merged \(hooks\)/);
 
-  const onlyDotfiles = cli('install', 'fixture', '--include-dotfiles', '--dry-run', '--yes');
+  const onlyDotfiles = cli('install', 'fixture', '--include-dotfiles', '--dry-run');
+  checkDryRun(onlyDotfiles, /Would install 2 file/);
+  assert.equal(fs.readFileSync(settings, 'utf8'), original);
+  assert.equal(fs.existsSync(path.join(home, '.zshrc')), false);
   assert.match(onlyDotfiles, skippedHooks);
   assert.doesNotMatch(onlyDotfiles, skippedDotfiles);
 
@@ -92,6 +103,9 @@ test('CLI plan reflects hook and dotfile opt-ins independently', (t) => {
 
   fs.writeFileSync(profileSettings, JSON.stringify({ hooks: hooks('echo update') }));
   commitFixture();
+  checkDryRun(cli('rollback', 'fixture', '--dry-run'), /Would restore 3 file/);
+  checkDryRun(cli('update', 'fixture', '--include-hooks', '--dry-run'), /Would update 1 file/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(settings, 'utf8')), merged);
   const updated = cli('update', 'fixture', '--include-hooks', '--yes');
   assert.doesNotMatch(updated, skippedHooks);
   assert.doesNotMatch(updated, /settings\.json.*skipped\. Merge manually/);
@@ -110,7 +124,7 @@ test('CLI plan reflects hook and dotfile opt-ins independently', (t) => {
   fs.writeFileSync(path.join(profile, 'shared', '.zshrc'), '# fixture');
   fs.writeFileSync(settings, '{ invalid');
   fs.writeFileSync(path.join(profile, 'claude', 'CLAUDE.md'), 'changed fixture');
-  const invalid = cli('update', 'fixture', '--include-hooks', '--dry-run', '--yes');
+  const invalid = cli('update', 'fixture', '--include-hooks', '--dry-run');
   assert.match(invalid, /will not be merged/);
   assert.doesNotMatch(invalid, /executable dotfiles/);
   assert.equal(fs.readFileSync(settings, 'utf8'), '{ invalid');
