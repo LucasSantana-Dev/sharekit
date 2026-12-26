@@ -173,6 +173,11 @@ export function updateApply(
   return { filesWritten, backupDir };
 }
 
+function printDryRun(action: 'install' | 'update', count: number): void {
+  console.log(kleur.cyan('\n  (dry-run, no files written)'));
+  console.log(kleur.green(`\n  ✓ Would ${action} ${count} file(s).\n`));
+}
+
 // Update an installed profile to the latest version (with interactive prompts)
 export async function update(
   user: string,
@@ -236,6 +241,8 @@ export async function update(
       }
     }
 
+    if (dryRun) return printDryRun('update', todo.length);
+
     // If hooks present and not explicitly included, warn
     const hasHooks = files.some((f) => isExecutable(f, false, true));
     if (hasHooks && !includeHooks) {
@@ -278,15 +285,6 @@ export async function update(
 
     if (!(await confirm(`Apply ${todo.length} change(s)?`, yes)))
       return void console.log(kleur.dim('\n  Aborted.\n'));
-
-    if (dryRun) {
-      // For dry-run, just count files
-      const filesWritten = todo.length;
-      console.log(kleur.cyan(`\n  (dry-run — no files written)`));
-      console.log(kleur.green(`\n  ✓ Would update ${filesWritten} file(s).`));
-      console.log();
-      return;
-    }
 
     const { backupDir, filesWritten } = updateApply(
       user,
@@ -332,6 +330,8 @@ export async function install(user: string, opts?: InstallOpts): Promise<void> {
       (f) => f.status !== 'same' && !isExecutable(f, includeHooks, includeDotfiles)
     );
     if (!todo.length) return void console.log(kleur.dim('\n  Already up to date.\n'));
+
+    if (dryRun) return printDryRun('install', todo.length);
 
     // If hooks present and not explicitly included, warn
     const hasHooks = files.some((f) => isExecutable(f, false, true));
@@ -381,26 +381,16 @@ export async function install(user: string, opts?: InstallOpts): Promise<void> {
       userName,
       includeHooks,
       DEFAULT_DIRS,
-      dryRun,
+      false,
       includeDotfiles
     );
-
-    // Only record install if not a dry-run
-    if (!dryRun) {
-      recordInstall(userName, dir, userRef ?? 'HEAD', manifest.version);
-    }
-
-    if (dryRun) {
-      console.log(kleur.cyan(`\n  (dry-run — no files written)`));
-    }
+    recordInstall(userName, dir, userRef ?? 'HEAD', manifest.version);
 
     console.log(
       kleur.green(`\n  ✓ Applied ${filesWritten} file(s).`) +
-        (dryRun ? '' : kleur.dim(`  Backup: ${tildify(backupDir)}`))
+        kleur.dim(`  Backup: ${tildify(backupDir)}`)
     );
-    if (!dryRun) {
-      console.log(kleur.dim(`  Undo: sharekit rollback ${userName}`));
-    }
+    console.log(kleur.dim(`  Undo: sharekit rollback ${userName}`));
     console.log();
   } finally {
     releaseLock(lockPath);
@@ -503,14 +493,14 @@ export async function rollback(user: string, opts?: InstallOpts): Promise<void> 
     }
 
     console.log(kleur.bold(`\n  Rollback ${user}${versionStr}  (${applied.length} file(s))\n`));
-    if (!(await confirm('Restore?', yes))) return void console.log(kleur.dim('\n  Aborted.\n'));
-
     if (dryRun) {
       console.log(kleur.cyan(`\n  (dry-run — no files restored)`));
       console.log(kleur.green(`\n  ✓ Would restore ${applied.length} file(s).`));
       console.log();
       return;
     }
+
+    if (!(await confirm('Restore?', yes))) return void console.log(kleur.dim('\n  Aborted.\n'));
 
     const metadata = restoreBackup(user);
     const summary = `${metadata.filesRestored} file(s) restored${
