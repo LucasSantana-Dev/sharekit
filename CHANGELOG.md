@@ -7,12 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-27
+
 ### Added
 
-- `sharekit list --json` prints the installed profiles as one JSON line (`schemaVersion`, `count`, `profiles`) for scripts. An unreadable or malformed `installed.json`, or any invalid record in it, exits with code 1, a diagnostic on stderr and empty stdout. Plain `sharekit list` keeps its text output.
+- Profiles can install files from `gemini/` into `~/.gemini/`. With `--include-hooks`, ShareKit adds missing Antigravity hook bundles to `hooks.json` and keeps existing bundles with the same name (#216).
+- `sharekit list --json` prints the installed profiles as one JSON line (`schemaVersion`, `count`, `profiles`) for scripts. An unreadable or malformed `installed.json`, or any invalid record in it, exits with code 1, a diagnostic on stderr and empty stdout. Plain `sharekit list` keeps its text output (#221).
 
 ### Fixed
 
+- Install and update plans reflect `--include-hooks` and `--include-dotfiles` independently, so the preview shows which files will be skipped (#224).
+- Rollback stops before changing files if a required backup copy is missing (#225).
+- `install`, `update` and `rollback` finish `--dry-run` without prompting for confirmation. They now release the lock even when stdin is closed (#226).
+- The pip launcher now downloads and caches the binary matching the installed wheel version. The previous launcher requested v0.5.0 and failed with HTTP 404. Version bumps also update both root version fields in `package-lock.json` (#227).
 - `rollback` now updates the install record together with the files. Rolling back an install removes the profile from `list`; rolling back an update puts back the previous ref, version and commit. The record is kept, with a warning, when `rollback --to` an older stamp leaves files from later updates on disk.
 - `uninstall` now undoes the whole install, updates included. It used to revert only the latest backup, so after an `update` the files of the original install stayed on disk while the profile left the list. Backups of the current install are no longer pruned, because uninstall needs them.
 - `uninstall` no longer deletes or overwrites a file you changed after installing. It is left as is and listed under `keep`, with the path of the pre-install copy when there is one.
