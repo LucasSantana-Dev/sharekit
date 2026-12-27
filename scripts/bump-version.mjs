@@ -1,16 +1,15 @@
 #!/usr/bin/env node
 /**
- * Atomically bump version in package.json, src/index.ts, and sharekit-pip/pyproject.toml.
+ * Bump the release version across all distribution channels.
  *
  * Usage: npm run bump -- X.Y.Z
  *
  * This script ensures version consistency across all distribution channels:
- * - package.json: npm registry
+ * - package.json and package-lock.json: npm package and root lock entries
  * - src/index.ts: VERSION const (embedded in compiled binaries)
  * - sharekit-pip/pyproject.toml: PyPI package
  *
- * Validates semver format before making any changes. All three files are updated
- * atomically in memory first, then written together to prevent partial updates.
+ * Prepare all changes in memory before writing any files.
  *
  * Why not read package.json at runtime? Bun-compiled binaries cannot reliably
  * access the package.json at runtime. A checked const + bump script + CI validation
@@ -33,6 +32,7 @@ if (!version || !semverRegex.test(version)) {
 const __filename = fileURLToPath(import.meta.url);
 const projectRoot = path.resolve(path.dirname(__filename), '..');
 const packageJsonPath = path.join(projectRoot, 'package.json');
+const lockPath = path.join(projectRoot, 'package-lock.json');
 const indexTsPath = path.join(projectRoot, 'src', 'index.ts');
 const pyprojectPath = path.join(projectRoot, 'sharekit-pip', 'pyproject.toml');
 
@@ -45,11 +45,13 @@ function validatePath(filePath) {
 }
 
 validatePath(packageJsonPath);
+validatePath(lockPath);
 validatePath(indexTsPath);
 validatePath(pyprojectPath);
 
 // Read all files
 const packageJsonContent = fs.readFileSync(packageJsonPath, 'utf-8');
+const lockContent = fs.readFileSync(lockPath, 'utf-8');
 const indexTsContent = fs.readFileSync(indexTsPath, 'utf-8');
 const pyprojectContent = fs.readFileSync(pyprojectPath, 'utf-8');
 
@@ -61,6 +63,18 @@ try {
   updatedPackageJson = JSON.stringify(pkg, null, 2) + '\n';
 } catch (e) {
   console.error(`Error parsing package.json: ${e.message}`);
+  process.exit(1);
+}
+
+// Only the root package changes version. Keep dependency versions intact.
+let updatedLock;
+try {
+  const lock = JSON.parse(lockContent);
+  lock.version = version;
+  lock.packages[''].version = version;
+  updatedLock = JSON.stringify(lock, null, 2) + '\n';
+} catch (e) {
+  console.error(`Error updating package-lock.json: ${e.message}`);
   process.exit(1);
 }
 
@@ -83,13 +97,15 @@ if (updatedPyproject === pyprojectContent) {
   process.exit(1);
 }
 
-// Write all changes atomically (one per file, synchronously)
+// Write the prepared files.
 try {
   fs.writeFileSync(packageJsonPath, updatedPackageJson, 'utf-8');
+  fs.writeFileSync(lockPath, updatedLock, 'utf-8');
   fs.writeFileSync(indexTsPath, updatedIndexTs, 'utf-8');
   fs.writeFileSync(pyprojectPath, updatedPyproject, 'utf-8');
   console.log(`✓ Bumped version to ${version}`);
   console.log(`  - package.json`);
+  console.log(`  - package-lock.json`);
   console.log(`  - src/index.ts`);
   console.log(`  - sharekit-pip/pyproject.toml`);
 } catch (e) {
