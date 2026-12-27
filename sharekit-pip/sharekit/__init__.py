@@ -1,2 +1,4 @@
 """sharekit — CLI for installing AI coding profiles."""
-__version__ = "0.5.0"
+from importlib.metadata import version as _version
+
+__version__ = _version("sharekit")
